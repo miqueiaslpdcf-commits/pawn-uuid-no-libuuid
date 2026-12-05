@@ -48,7 +48,7 @@ jobs:
             name=$(basename "$file" .cpp)
 
             g++ -m32 -fPIC -fvisibility=hidden -std=c++11 \
-              -DGUID_RANDOM \
+              -DLINUX -DGUID_RANDOM -include stddef.h \
               -Ilib/samp-plugin-sdk \
               -Ilib/samp-plugin-sdk/amx \
               -Isrc \
