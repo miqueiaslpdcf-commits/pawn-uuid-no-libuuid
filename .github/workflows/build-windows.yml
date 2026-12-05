@@ -102,8 +102,8 @@ jobs:
 
           $dependencies = dumpbin /dependents build/uuid.dll | Out-String
 
-          if ($dependencies -match "uuid\.dll") {
-            throw "Unexpected uuid.dll dependency detected"
+          if ($dependencies -match '(?im)^\s*uuid\.dll\s*$') {
+          throw "Unexpected uuid.dll dependency detected"
           }
  
  
