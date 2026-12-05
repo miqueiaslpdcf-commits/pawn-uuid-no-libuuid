@@ -1,0 +1,122 @@
+
+name: Build Windows UUID Plugin
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Configure MSVC x86
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Download SA-MP Plugin SDK
+        shell: pwsh
+        run: |
+          if (Test-Path "lib/samp-plugin-sdk") {
+            Remove-Item "lib/samp-plugin-sdk" -Recurse -Force
+          }
+
+          git clone --depth 1 https://github.com/maddinat0r/samp-plugin-sdk.git lib/samp-plugin-sdk
+
+      - name: Compile Windows plugin
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+
+          $common = @(
+            "/nologo",
+            "/c",
+            "/EHsc",
+            "/MD",
+            "/O2",
+            "/std:c++14",
+            "/DWIN32",
+            "/DGUID_WINDOWS",
+            "/D_CRT_SECURE_NO_WARNINGS",
+            "/Ilib/samp-plugin-sdk",
+            "/Ilib/samp-plugin-sdk/amx",
+            "/Isrc"
+          )
+
+          $sources = @(
+            "lib/samp-plugin-sdk/amxplugin.cpp",
+            "lib/samp-plugin-sdk/amxplugin2.cpp",
+            "src/main.cpp",
+            "src/impl.cpp",
+            "src/guid.cpp",
+            "src/natives.cpp"
+          )
+
+          foreach ($source in $sources) {
+            $name = [System.IO.Path]::GetFileNameWithoutExtension($source)
+            $output = "build/$name.obj"
+
+            Write-Host "Compiling $source"
+
+            & cl.exe @common "/Fo$output" $source
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Compilation failed: $source"
+            }
+          }
+
+          & cl.exe /nologo /c /TC /MD /O2 `
+            /Ilib/samp-plugin-sdk `
+            /Ilib/samp-plugin-sdk/amx `
+            /Fobuild/getch.obj `
+            lib/samp-plugin-sdk/amx/getch.c
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Compilation failed: getch.c"
+          }
+
+      - name: Link DLL
+        shell: pwsh
+        run: |
+          & link.exe /NOLOGO /DLL /MACHINE:X86 `
+            /OUT:build/uuid.dll `
+            /DEF:src/plugin.def `
+            build/*.obj `
+            ole32.lib
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "DLL linking failed"
+          }
+
+      - name: Verify DLL
+        shell: pwsh
+        run: |
+          dumpbin /headers build/uuid.dll
+          dumpbin /dependents build/uuid.dll
+          dumpbin /exports build/uuid.dll
+
+          $headers = dumpbin /headers build/uuid.dll | Out-String
+
+          if ($headers -notmatch "14C machine") {
+            throw "DLL is not x86 (32-bit)"
+          }
+
+          $dependencies = dumpbin /dependents build/uuid.dll | Out-String
+
+          if ($dependencies -match "uuid\.dll") {
+            throw "Unexpected uuid.dll dependency detected"
+          }
+
+      - name: Upload Windows plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: uuid-windows-32
+          path: build/uuid.dll
