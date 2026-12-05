@@ -1,0 +1,79 @@
+
+name: Build Linux UUID Plugin
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Install 32-bit compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib g++-multilib
+
+      - name: Download SA-MP Plugin SDK
+        run: |
+          rm -rf lib/samp-plugin-sdk
+          git clone --depth 1 https://github.com/maddinat0r/samp-plugin-sdk.git lib/samp-plugin-sdk
+
+      - name: Compile plugin
+        run: |
+          mkdir -p build
+
+          gcc -m32 -fPIC \
+            -Ilib/samp-plugin-sdk \
+            -Ilib/samp-plugin-sdk/amx \
+            -c lib/samp-plugin-sdk/amx/getch.c \
+            -o build/getch.o
+
+          for file in \
+            lib/samp-plugin-sdk/amxplugin.cpp \
+            lib/samp-plugin-sdk/amxplugin2.cpp \
+            src/main.cpp \
+            src/impl.cpp \
+            src/guid.cpp \
+            src/natives.cpp
+          do
+            name=$(basename "$file" .cpp)
+
+            g++ -m32 -fPIC -fvisibility=hidden -std=c++11 \
+              -DGUID_RANDOM \
+              -Ilib/samp-plugin-sdk \
+              -Ilib/samp-plugin-sdk/amx \
+              -Isrc \
+              -c "$file" \
+              -o "build/$name.o"
+          done
+
+          g++ -m32 -shared \
+            -o build/uuid.so \
+            build/*.o
+
+      - name: Verify architecture and dependencies
+        run: |
+          file build/uuid.so
+          readelf -h build/uuid.so
+          echo "Checking dependencies..."
+          readelf -d build/uuid.so | grep NEEDED || true
+
+          if readelf -d build/uuid.so | grep -q "libuuid"; then
+            echo "ERROR: libuuid dependency detected!"
+            exit 1
+          fi
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: uuid-linux-32
+          path: build/uuid.so

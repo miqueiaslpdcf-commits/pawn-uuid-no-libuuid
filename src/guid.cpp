@@ -25,8 +25,10 @@ THE SOFTWARE.
 #include "guid.hpp"
 #include <cstring>
 
-#ifdef GUID_LIBUUID
-#include <uuid/uuid.h>
+#ifdef GUID_RANDOM
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdexcept>
 #endif
 
 #ifdef GUID_CFUUID
@@ -274,12 +276,40 @@ void Guid::swap(Guid& other)
 
 // This is the linux friendly implementation, but it could work on other
 // systems that have libuuid available
-#ifdef GUID_LIBUUID
+#ifdef GUID_RANDOM
 Guid newGuid()
 {
-    uuid_t id;
-    uuid_generate(id);
-    return id;
+    std::array<unsigned char, 16> bytes = {};
+
+    int fd = open("/dev/urandom", O_RDONLY);
+
+    if (fd < 0)
+        throw std::runtime_error("Unable to open /dev/urandom");
+
+    size_t total = 0;
+
+    while (total < bytes.size())
+    {
+        ssize_t count = read(fd, bytes.data() + total, bytes.size() - total);
+
+        if (count <= 0)
+        {
+            close(fd);
+            throw std::runtime_error("Unable to read /dev/urandom");
+        }
+
+        total += static_cast<size_t>(count);
+    }
+
+    close(fd);
+
+    // UUID version 4
+    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+
+    // RFC 4122 variant
+    bytes[8] = (bytes[8] & 0x3F) | 0x80;
+
+    return bytes;
 }
 #endif
 
