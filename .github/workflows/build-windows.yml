@@ -45,6 +45,7 @@ jobs:
             "/std:c++14",
             "/DWIN32",
             "/DGUID_WINDOWS",
+            "/DHAVE_STDINT_H",
             "/D_CRT_SECURE_NO_WARNINGS",
             "/Ilib/samp-plugin-sdk",
             "/Ilib/samp-plugin-sdk/amx",
