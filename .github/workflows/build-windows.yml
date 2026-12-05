@@ -74,16 +74,6 @@ jobs:
             }
           }
 
-          & cl.exe /nologo /c /TC /MD /O2 `
-            /Ilib/samp-plugin-sdk `
-            /Ilib/samp-plugin-sdk/amx `
-            /Fobuild/getch.obj `
-            lib/samp-plugin-sdk/amx/getch.c
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Compilation failed: getch.c"
-          }
-
       - name: Link DLL
         shell: pwsh
         run: |
